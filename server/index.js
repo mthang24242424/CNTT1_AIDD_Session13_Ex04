@@ -73,6 +73,8 @@ const serveFrontend = (request, response, pathname) => {
   return response.end('Not found');
 };
 
+const MAX_BOOKING_BODY_BYTES = 64 * 1024;
+
 createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost');
   if (request.method === 'GET' && url.pathname === '/api/health') {
@@ -105,8 +107,16 @@ createServer(async (request, response) => {
   }
 
   if (request.method === 'POST' && url.pathname === '/api/bookings') {
-    let raw = '';
-    for await (const chunk of request) raw += chunk;
+    const chunks = [];
+    let totalBytes = 0;
+    for await (const chunk of request) {
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_BOOKING_BODY_BYTES) {
+        return send(response, 413, {error: 'Dữ liệu gửi lên quá lớn (tối đa 64 KB)'});
+      }
+      chunks.push(chunk);
+    }
+    const raw = Buffer.concat(chunks).toString('utf8');
     let body;
     try {
       body = JSON.parse(raw) || {};
